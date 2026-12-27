@@ -4,6 +4,7 @@ import {
 	MarkdownRenderer,
 	type TFile,
 } from 'obsidian';
+import { resolveSlideTheme, type ResolvedSlideTheme } from '../themes/slideThemes';
 import type {
 	PresentationData,
 	PresenterSettings,
@@ -32,13 +33,18 @@ export function buildSlideCardsHtml(
 	headerText: string,
 	footerText: string,
 	inlineLogoHtml: string,
-	totalSlides: number
+	totalSlides: number,
+	theme?: ResolvedSlideTheme
 ): string {
+	const darkClass = theme?.isDark ? ' is-dark-slide' : '';
+	const themeAttrs = theme
+		? ` data-theme="${escapeHtml(theme.id)}" data-heading-style="${escapeHtml(theme.headingStyle)}" data-card-style="${escapeHtml(theme.cardStyle)}"`
+		: '';
 	return renderedSlides
 		.map((slide, idx) => {
 			const hasHeader = Boolean(headerText || inlineLogoHtml);
 			return `
-			<div class="slide-card presenter-slide-${slide.type}${idx === 0 ? ' active' : ''}" id="slide-${idx}">
+			<div class="slide-card presenter-slide-${slide.type}${darkClass}${idx === 0 ? ' active' : ''}" id="slide-${idx}"${themeAttrs}>
 				${hasHeader ? `
 				<div class="presenter-slide-header">
 					<div class="presenter-header-title">${escapeHtml(headerText)}</div>
@@ -226,10 +232,11 @@ export async function exportPresentationToHtml(
 	const totalSlides = presentation.slides.length;
 	const config = presentation.frontmatter;
 
-	const baseColor = config.baseColor || settings.defaultBaseColor || '#ffffff';
-	const mainColor = config.mainColor || settings.defaultMainColor || '#1e293b';
-	const accentColor = config.accentColor || settings.defaultAccentColor || '#2563eb';
-	const popColor = config.popColor || settings.defaultPopColor || '#ea580c';
+	const resolvedTheme = resolveSlideTheme(config, settings);
+	const baseColor = resolvedTheme.baseColor;
+	const mainColor = resolvedTheme.mainColor;
+	const accentColor = resolvedTheme.accentColor;
+	const popColor = resolvedTheme.popColor;
 	const headerText = config.header !== undefined ? config.header : settings.defaultHeader;
 	const footerText = config.footer !== undefined ? config.footer : settings.defaultFooter;
 	const aspectRatio = config.aspectRatio || settings.aspectRatio || '16:9';
@@ -311,7 +318,8 @@ export async function exportPresentationToHtml(
 		headerText,
 		footerText,
 		inlineLogoHtml,
-		totalSlides
+		totalSlides,
+		resolvedTheme
 	);
 
 	const handoutItemsHtml = buildHandoutItemsHtml(

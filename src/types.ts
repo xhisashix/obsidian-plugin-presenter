@@ -2,10 +2,22 @@ export type ColumnStyle = 'card' | 'plain';
 export type ColumnRatio = '2:1' | '1:2' | '3:1' | '1:3' | '3:2' | '2:3';
 export type ColumnVariant = 'normal' | 'step' | 'pyramid' | 'funnel' | 'matrix' | 'cycle' | 'grid';
 
+export type SlideThemeId =
+	| 'minimal-light'
+	| 'midnight-slate'
+	| 'editorial-warm'
+	| 'executive-navy'
+	| 'swiss-mono'
+	| 'custom';
+
+export type SlideHeadingStyle = 'clean' | 'accent-bar' | 'underline';
+export type SlideCardStyle = 'soft' | 'bordered' | 'elevated';
+
 export type SlideLayout = 'cover' | 'content' | 'section' | 'quote';
 export type SlideType = SlideLayout;
 
 export interface PresenterSettings {
+	theme: SlideThemeId;
 	defaultBaseColor: string;
 	defaultMainColor: string;
 	defaultAccentColor: string;
@@ -24,8 +36,9 @@ export interface PresenterSettings {
 }
 
 export const DEFAULT_SETTINGS: PresenterSettings = {
+	theme: 'minimal-light',
 	defaultBaseColor: '#ffffff',
-	defaultMainColor: '#1e293b',
+	defaultMainColor: '#0f172a',
 	defaultAccentColor: '#2563eb',
 	defaultPopColor: '#ea580c',
 	defaultHeader: '',

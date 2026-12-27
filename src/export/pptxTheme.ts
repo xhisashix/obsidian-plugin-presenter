@@ -1,3 +1,4 @@
+import { resolveSlideTheme } from '../themes/slideThemes';
 import type { PresenterSettings, SlideFrontmatter } from '../types';
 import type { PptxTheme } from './pptxTypes';
 
@@ -146,22 +147,11 @@ export function buildPptxTheme(
 	settings: PresenterSettings,
 	logoDataUrl: string | null = null
 ): PptxTheme {
-	const baseColor = normalizeHexColor(
-		config.baseColor || settings.defaultBaseColor,
-		'FFFFFF'
-	);
-	const mainColor = normalizeHexColor(
-		config.mainColor || settings.defaultMainColor,
-		'1E293B'
-	);
-	const accentColor = normalizeHexColor(
-		config.accentColor || settings.defaultAccentColor,
-		'2563EB'
-	);
-	const popColor = normalizeHexColor(
-		config.popColor || settings.defaultPopColor,
-		'EA580C'
-	);
+	const resolved = resolveSlideTheme(config, settings);
+	const baseColor = normalizeHexColor(resolved.baseColor, 'FFFFFF');
+	const mainColor = normalizeHexColor(resolved.mainColor, '0F172A');
+	const accentColor = normalizeHexColor(resolved.accentColor, '2563EB');
+	const popColor = normalizeHexColor(resolved.popColor, 'EA580C');
 
 	const isDark = isDarkColor(baseColor);
 	const aspectRatio = config.aspectRatio || settings.aspectRatio || '16:9';

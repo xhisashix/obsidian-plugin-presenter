@@ -118,6 +118,47 @@ cardEl.style.transform = `scale(${Math.max(scale, 0.2)})`;
 - **KPIビッグナンバーカード (`.presenter-kpi-metric`)**:
   - 単独行の太字数値（例: `**+140%**`, `**3.5x**`）を自動検知。
   - `font-size: 52px`, `font-weight: 800`, 注目色（`--presenter-pop-color`: `#ea580c`）と `tabular-nums` を適用した巨大インジケーターとして描画。
+
+---
+
+## 5. テーマプリセット ＆ 統一デザインシステム (v1.8 UI/UX刷新)
+
+Obsidianのライト／ダーク両テーマに完全に調和するネイティブUIと、ワンクリックで高品質な配色が決まる5つのスライドテーマプリセットを提供します。
+
+### 5.1 スライドテーマプリセット (`src/themes/slideThemes.ts`)
+
+| テーマID | 表示名 | ベース背景 | 見出し装飾 (`data-heading-style`) | カードスタイル (`data-card-style`) |
+| :--- | :--- | :--- | :--- | :--- |
+| `minimal-light` | Minimal light | `#ffffff` (Light) | `clean` (余白重視のクリーン見出し) | `soft` (枠線なしソフト面) |
+| `midnight-slate` | Midnight slate | `#0f172a` (Dark) | `clean` | `bordered` (繊細な境界線) |
+| `editorial-warm` | Editorial warm | `#faf8f5` (Light) | `underline` (細線＋ポップ色アクセント) | `soft` |
+| `executive-navy` | Executive navy | `#ffffff` (Light) | `accent-bar` (左5pxアクセントバー) | `bordered` |
+| `swiss-mono` | Swiss mono | `#ffffff` (Light) | `underline` | `bordered` |
+| `custom` | Custom | 任意指定 | `accent-bar` | `soft` |
+
+- 背景色の輝度（ITU-R BT.709）が低い場合は `.is-dark-slide` が自動付与され、コードブロック・テーブル・コールアウト・カードが高コントラストに最適化されます。
+- 設定画面（**Settings → Presenter**）最上部に、スウォッチ付きテーマカード選択UIとリアルタイム更新のミニチュア16:9スライドプレビューを搭載しています。
+
+### 5.2 ライブプレビューペイン (`PresenterPreviewView` / Presenter studio)
+
+- **Obsidianネイティブ配色**: `--background-primary`, `--background-secondary`, `--background-modifier-border`, `--interactive-accent` 等の標準CSS変数を全面採用。
+- **3ゾーンツールバー**:
+  - 左: 前へ / スライド番号（クリックで検索ジャンプ）/ 次へ / カーソル追従トグル / フィルムストリップ表示トグル
+  - 中央: オーバーフロー警告バッジ（超過スライドがある場合のみ静かに表示）
+  - 右: テンプレートナビゲーター / 台本ドックトグル / 共有・エクスポートメニュー（AIブループリント・サマリー・HTML・PPTX）/ **Present** プライマリボタン
+- **折りたたみ式フィルムストリップ**: 全スライドの番号・種別バッジ（Cover/Sec/Quote）・ノート有無・オーバーフロー状態ドットを横並び表示し、クリックで即移動。
+- **スマート・リサイズ可能台本ドック**: 上端ドラッグで高さ調整（80px〜55%）。ノートが空のスライドでは34pxの1行コンパクトバーへ自動折りたたみし、16:9ステージ面積を最大化。ヘッダーに現在スライドの尺とプレゼン全体の合計想定時間（`Total ~Xm Ys`）を表示。
+- **Empty State**: 未選択時に Lucide アイコン、簡潔なガイド、および「Browse templates」ボタンを表示。
+
+### 5.3 フルスクリーン発表体験 (`PresenterModal`) & 各種モーダル
+
+- **オートハイド・ツールバー**: マウス無操作2.2秒で完全にフェードアウト（`opacity: 0; pointer-events: none`）。ホバーまたはマウス移動で滑らかに浮上。本番発表時はオーバーフロー警告バッジを抑制。
+- **ダブルバッファ・クロスフェード**: 新旧スライドを `.presenter-slide-layer` 上で重ねて描画し、暗転・チラつきゼロの160msクロスフェードを実現。
+- **発表者タイマー＆次スライド予告**: ノートドロワーヘッダーに経過タイマー（一時停止・リセット付）と `Next: <次スライドタイトル>` を表示。
+- **ショートカット一覧オーバーレイ (`?`)**: ツールバーのヘルプボタンまたは `?` キーで操作一覧カードを表示。
+- **ビジュアルサムネイル・オーバービューグリッド (`OverviewGridModal`)**: `G` / `O` キーで実スライドカードを縮小レンダリングした16:9サムネイル一覧を表示（Lucideアイコン統一、`Component.unload()` による安全なクリーンアップ）。
+- **検索可能スライドジャンプ (`JumpToSlideModal`)**: `SuggestModal` ベースへ刷新し、スライド番号・タイトル・種別（Cover/Section/Quote）・ノート有無・オーバーフロー状態を一覧検索して即ジャンプ。
+- **Obsidianネイティブ・テンプレートナビゲーター (`TemplateNavigatorModal`)**: ハードコード色を廃止してライト／ダーク両対応とし、絵文字を Lucide アイコンへ統一。`All templates` タブにライブ検索バーを、各カードに1クリック **Insert** ボタンを追加。
 - **Q&A（よくある質問）ぶら下げインデントカード (`.presenter-qa-list`)**:
   - `Q.`（`--presenter-accent-color`）と `A.`（`--presenter-pop-color`）のラベル幅を固定し、複数行にわたる質問・回答文の頭文字ラインを垂直に揃えて描画。
 - **結論サマリーボックス (`.presenter-slide-card .callout`)**:
