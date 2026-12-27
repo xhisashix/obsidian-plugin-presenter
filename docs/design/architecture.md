@@ -19,8 +19,10 @@
 ```bash
 src/
 ├── main.ts                     # プラグインエントリーポイント・ライフサイクル・コマンド登録
-├── types.ts                    # データ構造・インターフェース定義
-├── settings.ts                 # グローバル設定UI (PluginSettingTab, 宣言的設定API)
+├── types.ts                    # データ構造・インターフェース定義 (SlideThemeId 等)
+├── settings.ts                 # グローバル設定UI (テーマプリセットカード・ライブミニプレビュー・宣言的設定API)
+├── themes/
+│   └── slideThemes.ts          # 5種のキュレーション済みスライドテーマ定義・輝度判定・優先度解決ロジック
 ├── commands/
 │   ├── insertColumns.ts        # カラム・テンプレート挿入コマンド群・ピッカー登録
 │   ├── exportSummary.ts        # AIスライド生成ブループリント & 共有用サマリーコピーコマンド

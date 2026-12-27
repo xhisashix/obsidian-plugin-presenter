@@ -70,8 +70,9 @@ accentColor: "#e11d48"
 
 | フロントマターキー | 設定画面の対応項目 | 型 | デフォルト値 | 説明 |
 | :--- | :--- | :--- | :--- | :--- |
+| `theme` | Slide theme | `"minimal-light"` \| `"midnight-slate"` \| `"editorial-warm"` \| `"executive-navy"` \| `"swiss-mono"` \| `"custom"` | `"minimal-light"` | キュレーション済みテーマプリセット（見出し装飾・カードスタイル・明暗テーマを一括切替） |
 | `baseColor` (または `background`) | Default base color (background) | string (HEX/RGB) | `#ffffff` | スライドの背景色（ベースカラー：面積比 70%） |
-| `mainColor` (または `color`) | Default main color (text) | string (HEX/RGB) | `#1e293b` | 本文テキスト・見出しの基本文字色 |
+| `mainColor` (または `color`) | Default main color (text) | string (HEX/RGB) | `#0f172a` | 本文テキスト・見出しの基本文字色 |
 | `accentColor` | Default accent color | string (HEX/RGB) | `#2563eb` | メイン構造カラー（見出しライン・マーカー・テーブルヘッダー等：面積比 25%） |
 | `popColor` (または `pop-color`, `highlightColor`) | Default pop color (highlight) | string (HEX/RGB) | `#ea580c` | 強調・注目色（KPI数値・最重要バッジ・推奨列/象限ハイライト等：面積比 5%） |
 | `header` | Default header | string | 空文字 | スライド上部に表示するヘッダーテキスト |
@@ -87,9 +88,10 @@ accentColor: "#e11d48"
 
 ### 3.3 設定の優先度 (Priority Rule)
 
-1. **最高優先**: ノートの Frontmatter 個別設定値（指定がある項目のみ）
-2. **基本値**: プラグイン設定（Settings タブ）の保存値
-3. **システム規定値**: プラグイン組込の初期値 (`DEFAULT_SETTINGS`)
+1. **最高優先**: ノートの Frontmatter 個別色指定値（`baseColor` / `mainColor` / `accentColor` / `popColor`）
+2. **次優先**: ノートの Frontmatter `theme` プリセット
+3. **基本値**: プラグイン設定（Settings タブ）の `theme` プリセット（`custom` 以外の場合）または `default*Color` 保存値
+4. **システム規定値**: プラグイン組込の初期値 (`DEFAULT_SETTINGS`)
 
 ---
 

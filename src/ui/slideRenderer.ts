@@ -9,6 +9,7 @@ import type {
 	SlideData,
 	SlideFrontmatter,
 } from '../types';
+import { resolveSlideTheme } from '../themes/slideThemes';
 import {
 	fitContentToSlideBody,
 	isAutoFitEnabled,
@@ -67,11 +68,8 @@ export async function renderSlide(
 ): Promise<HTMLElement> {
 	const { app, slide, totalSlides, config, settings, sourcePath, component } = options;
 
-	// Resolve styling colors
-	const baseColor = config.baseColor || settings.defaultBaseColor || '#ffffff';
-	const mainColor = config.mainColor || settings.defaultMainColor || '#1e293b';
-	const accentColor = config.accentColor || settings.defaultAccentColor || '#2563eb';
-	const popColor = config.popColor || settings.defaultPopColor || '#ea580c';
+	// Resolve theme and styling colors
+	const resolvedTheme = resolveSlideTheme(config, settings);
 	const headerText = config.header !== undefined ? config.header : settings.defaultHeader;
 	const footerText = config.footer !== undefined ? config.footer : settings.defaultFooter;
 	const logoInput = config.logo !== undefined ? config.logo : settings.defaultLogo;
@@ -81,17 +79,20 @@ export async function renderSlide(
 	const { width: baseWidth, height: baseHeight } = getSlideDimensions(aspectRatio);
 
 	const slideCardEl = targetEl.createDiv({
-		cls: `presenter-slide-card presenter-slide-${slide.type}`,
+		cls: `presenter-slide-card presenter-slide-${slide.type}${resolvedTheme.isDark ? ' is-dark-slide' : ''}`,
 	});
+	slideCardEl.dataset.theme = resolvedTheme.id;
+	slideCardEl.dataset.headingStyle = resolvedTheme.headingStyle;
+	slideCardEl.dataset.cardStyle = resolvedTheme.cardStyle;
 
 	slideCardEl.style.width = `${baseWidth}px`;
 	slideCardEl.style.height = `${baseHeight}px`;
 
 	// Apply CSS custom properties dynamically to this slide
-	slideCardEl.style.setProperty('--presenter-base-color', baseColor);
-	slideCardEl.style.setProperty('--presenter-main-color', mainColor);
-	slideCardEl.style.setProperty('--presenter-accent-color', accentColor);
-	slideCardEl.style.setProperty('--presenter-pop-color', popColor);
+	slideCardEl.style.setProperty('--presenter-base-color', resolvedTheme.baseColor);
+	slideCardEl.style.setProperty('--presenter-main-color', resolvedTheme.mainColor);
+	slideCardEl.style.setProperty('--presenter-accent-color', resolvedTheme.accentColor);
+	slideCardEl.style.setProperty('--presenter-pop-color', resolvedTheme.popColor);
 
 	// 1. Header (Logo & Header Text) - only render if present
 	if (headerText || logoUrl) {

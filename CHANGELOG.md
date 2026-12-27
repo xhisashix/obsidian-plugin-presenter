@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-27
+
+### Added
+
+- **Curated Slide Theme Presets & Live Settings Preview**:
+  - Added 5 curated theme presets (`src/themes/slideThemes.ts`: `minimal-light`, `midnight-slate`, `editorial-warm`, `executive-navy`, `swiss-mono`) plus `custom`, each defining cohesive colors, heading styles (`clean`, `accent-bar`, `underline`), card styles (`soft`, `bordered`, `elevated`), and automatic `.is-dark-slide` luminance contrast.
+  - Wired `resolveSlideTheme` across live preview, fullscreen presentation, standalone HTML export, and PowerPoint (`.pptx`) export with full frontmatter override precedence (`frontmatter colors > frontmatter theme > settings theme > settings defaults`).
+  - Added swatch-based theme preset cards and a live miniature 16:9 slide preview at the top of **Settings → Presenter**.
+- **Presenter Studio Live Preview Redesign (`PresenterPreviewView`)**:
+  - Introduced a 3-zone Obsidian-native toolbar with a prominent **Present** primary CTA, unified Share & Export menu (AI blueprint, executive summary, standalone HTML, PowerPoint `.pptx`), and quiet overflow indicator.
+  - Added a collapsible **slide filmstrip** displaying slide numbers, type pills (`Cover`, `Sec`, `Quote`), speaker note indicators, and overflow warning dots.
+  - Upgraded the **Speaker Script Dock** with drag-to-resize height adjustment, automatic single-line compact collapse on slides without notes, and deck total speaking duration (`Total ~Xm Ys`).
+  - Added a polished empty state featuring a Lucide icon, quick authoring hint, and **Browse templates** CTA.
+- **Immersive Fullscreen Presentation Upgrades (`PresenterModal`)**:
+  - Added an auto-hiding floating toolbar that fades out after 2.2s of inactivity and reappears on pointer movement or focus.
+  - Implemented double-buffered `.presenter-slide-layer` crossfade transitions to eliminate flashing during async slide rendering.
+  - Added an elapsed **speaker timer** (pause/resume & reset) and **next-slide title preview** inside the speaker notes drawer header.
+  - Added a keyboard shortcuts overlay toggled via `?` or the help toolbar button.
+- **Visual Overview Grid & Searchable Slide Jumper**:
+  - Upgraded `OverviewGridModal` (`G` / `O`) to render scaled miniature 16:9 visual slide previews using `renderSlide` with clean `Component.unload()` teardown.
+  - Replaced the numeric `JumpToSlideModal` with a searchable `SuggestModal` filtering by slide number, title, or layout type, showing notes and overflow indicators.
+- **Theme & Helper Unit Tests**:
+  - Added `tests/themes.test.ts` covering preset validation, dark background luminance detection, theme precedence resolution, and duration/timer formatting (78 unit tests total).
+
+### Changed & Improved
+
+- **Obsidian-Native Design System & UI Consistency**:
+  - Refactored `TemplateNavigatorModal`, `TemplatePickerModal`, `OverviewGridModal`, and the live preview studio to use Obsidian CSS variables for full Light and Dark theme compatibility.
+  - Replaced inline emojis with Lucide icons across UI modals and standardized UI copy to Sentence case English.
+  - Added a live filter input in the **All templates** tab and one-click **Insert** quick-action buttons on template cards.
+  - Suppressed overflow warning badges inside fullscreen presentation mode so audiences never see authoring alerts during a talk.
+
+---
+
 ## [1.7.0] - 2026-11-15
 
 ### Added

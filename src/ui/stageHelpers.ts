@@ -1,5 +1,5 @@
 import { type App, type TFile, setIcon } from 'obsidian';
-import type { SlideOverflowInfo } from '../types';
+import type { SlideData, SlideOverflowInfo } from '../types';
 import { JumpToSlideModal } from './jumpModal';
 import { OverflowReportModal } from './overflowReportModal';
 
@@ -22,6 +22,33 @@ export function getSlideDimensions(aspectRatio: '16:9' | '4:3' = '16:9'): SlideD
 	};
 }
 
+/**
+ * Formats a duration in seconds as a compact human-readable label (e.g. "45s" or "4m 30s").
+ */
+export function formatDuration(seconds: number): string {
+	const safe = Math.max(0, Math.round(seconds));
+	if (safe < 60) {
+		return `${safe}s`;
+	}
+	const mins = Math.floor(safe / 60);
+	const rem = safe % 60;
+	return rem === 0 ? `${mins}m` : `${mins}m ${rem}s`;
+}
+
+/**
+ * Formats elapsed timer seconds as MM:SS (or HH:MM:SS for long talks).
+ */
+export function formatElapsedTimer(seconds: number): string {
+	const safe = Math.max(0, Math.floor(seconds));
+	const hrs = Math.floor(safe / 3600);
+	const mins = Math.floor((safe % 3600) / 60);
+	const secs = safe % 60;
+	if (hrs > 0) {
+		return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+	}
+	return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export interface StageScaleOptions {
 	aspectRatio?: '16:9' | '4:3';
 	padding: number;
@@ -37,8 +64,8 @@ export function applyStageScale(
 	measureEl: HTMLElement,
 	options: StageScaleOptions
 ): void {
-	const cardEl = stageEl.querySelector<HTMLElement>('.presenter-slide-card');
-	if (!cardEl) return;
+	const cards = stageEl.querySelectorAll<HTMLElement>('.presenter-slide-card');
+	if (cards.length === 0) return;
 
 	const availableWidth = measureEl.clientWidth - options.padding;
 	const availableHeight = measureEl.clientHeight - options.padding;
@@ -52,11 +79,13 @@ export function applyStageScale(
 	const scaleX = availableWidth / baseWidth;
 	const scaleY = availableHeight / baseHeight;
 	const maxScale = options.maxScale ?? DEFAULT_MAX_SCALE;
-	const scale = Math.min(scaleX, scaleY, maxScale);
+	const scale = Math.max(Math.min(scaleX, scaleY, maxScale), options.minScale);
 
-	cardEl.style.width = `${baseWidth}px`;
-	cardEl.style.height = `${baseHeight}px`;
-	cardEl.style.transform = `scale(${Math.max(scale, options.minScale)})`;
+	for (const cardEl of Array.from(cards)) {
+		cardEl.style.width = `${baseWidth}px`;
+		cardEl.style.height = `${baseHeight}px`;
+		cardEl.style.transform = `scale(${scale})`;
+	}
 }
 
 export interface ToolbarNavCallbacks {
@@ -64,6 +93,8 @@ export interface ToolbarNavCallbacks {
 	prevLabel?: string;
 	nextLabel?: string;
 	counterLabel?: string;
+	showOverflowButton?: boolean;
+	showSeparator?: boolean;
 	onPrev: () => void;
 	onNext: () => void;
 	onJump: () => void;
@@ -115,9 +146,13 @@ export function createToolbarNavControls(
 	setIcon(overflowBtn, 'alert-triangle');
 	overflowBtn.createSpan({ cls: 'presenter-toolbar-overflow-count', text: '0' });
 	overflowBtn.onclick = callbacks.onOverflowClick;
+	if (callbacks.showOverflowButton === false) {
+		overflowBtn.addClass('is-suppressed');
+	}
 
-	// Separator
-	toolbarEl.createDiv({ cls: 'presenter-toolbar-sep' });
+	if (callbacks.showSeparator !== false) {
+		toolbarEl.createDiv({ cls: 'presenter-toolbar-sep' });
+	}
 
 	return { counterButtonEl, overflowBtn };
 }
@@ -130,7 +165,7 @@ export function updateOverflowButton(
 	reports: SlideOverflowInfo[]
 ): void {
 	const overflowing = reports.filter((r) => r.isOverflowing);
-	if (overflowing.length > 0) {
+	if (overflowing.length > 0 && !overflowBtn.hasClass('is-suppressed')) {
 		overflowBtn.removeClass('is-hidden');
 		const countSpan = overflowBtn.querySelector('.presenter-toolbar-overflow-count');
 		if (countSpan) {
@@ -146,19 +181,20 @@ export function updateOverflowButton(
 }
 
 /**
- * Opens the JumpToSlideModal pre-populated with overflowing slide indices.
+ * Opens the searchable JumpToSlideModal pre-populated with slide metadata and overflowing indices.
  */
 export function openSlideJumpModal(
 	app: App,
-	totalSlides: number,
+	slidesOrTotal: SlideData[] | number,
 	reports: SlideOverflowInfo[],
 	onSelect: (index: number) => void
 ): void {
-	if (totalSlides <= 0) return;
+	const total = Array.isArray(slidesOrTotal) ? slidesOrTotal.length : slidesOrTotal;
+	if (total <= 0) return;
 	const overflowingIndices = new Set(
 		reports.filter((r) => r.isOverflowing).map((r) => r.slideIndex)
 	);
-	new JumpToSlideModal(app, totalSlides, onSelect, overflowingIndices).open();
+	new JumpToSlideModal(app, slidesOrTotal, onSelect, overflowingIndices).open();
 }
 
 /**

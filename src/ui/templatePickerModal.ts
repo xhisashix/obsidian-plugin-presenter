@@ -1,4 +1,4 @@
-import { type App, type Editor, Notice, SuggestModal } from 'obsidian';
+import { type App, type Editor, Notice, SuggestModal, setIcon } from 'obsidian';
 import {
 	type SlideTemplateDefinition,
 	type TemplateInsertMode,
@@ -23,9 +23,9 @@ export interface TemplatePickerItem {
 const NAVIGATOR_PICKER_ITEM: TemplatePickerItem = {
 	kind: 'navigator',
 	id: 'open-visual-template-navigator',
-	label: 'Open visual template navigator (目的別ガイド・デザイン原則を表示...)',
-	category: 'ガイド・デザイン6原則',
-	description: '12種類の伝達目的から最適な型を探し、トップファームの厳格ルールを確認して挿入します。',
+	label: 'Open visual template navigator',
+	category: 'Guide & principles',
+	description: 'Browse 13 templates by communication purpose and review core slide design rules.',
 	syntaxPreview: '3 tabs / 13 templates',
 };
 
@@ -114,10 +114,10 @@ export class TemplatePickerModal extends SuggestModal<TemplatePickerItem> {
 			const iconWrap = row.createDiv({
 				cls: 'presenter-template-suggestion-thumb is-navigator',
 			});
-			iconWrap.createSpan({
+			const iconEl = iconWrap.createSpan({
 				cls: 'presenter-template-suggestion-nav-icon',
-				text: '🧭',
 			});
+			setIcon(iconEl, 'compass');
 		}
 
 		const mainCol = row.createDiv({ cls: 'presenter-template-suggestion-main' });

@@ -1,4 +1,4 @@
-import { type App, type Editor, MarkdownView, Modal, Notice } from 'obsidian';
+import { type App, type Editor, MarkdownView, Modal, Notice, setIcon } from 'obsidian';
 import { isSingleLineComment, isThematicBreak, matchAtxHeading } from '../parser/blocks';
 import { FenceTracker } from '../parser/fence';
 import {
@@ -10,6 +10,7 @@ import {
 	TEMPLATE_USECASES,
 	buildTemplateMarkdown,
 	getSlideTemplateById,
+	searchSlideTemplates,
 } from '../templates/slideTemplates';
 import { renderTemplatePreviewIcon } from './templatePreviewIcon';
 
@@ -201,6 +202,7 @@ export class TemplateNavigatorModal extends Modal {
 	private activeTab: NavigatorTab;
 	private selectedUsecaseIndex = 0;
 	private selectedTemplate: SlideTemplateDefinition | null = null;
+	private searchQuery = '';
 	private options: TemplateNavigatorOptions;
 
 	private bodyContainerEl!: HTMLElement;
@@ -234,18 +236,18 @@ export class TemplateNavigatorModal extends Modal {
 		const titleBlock = headerEl.createDiv({ cls: 'presenter-template-nav-title-block' });
 		titleBlock.createEl('h2', {
 			cls: 'presenter-template-nav-title',
-			text: 'ストーリーボード＆論理骨格ナビゲーター',
+			text: 'Slide template navigator',
 		});
 		titleBlock.createEl('p', {
 			cls: 'presenter-template-nav-subtitle',
-			text: '「1スライド・1メッセージ」を形にする、コンサル流13の論理アーキタイプ',
+			text: 'Consulting-grade slide archetypes built for one message per slide.',
 		});
 
 		const tabsBar = headerEl.createDiv({ cls: 'presenter-template-nav-tabs' });
 		const tabs: Array<{ id: NavigatorTab; label: string }> = [
-			{ id: 'usecase', label: '伝えたい主張から選ぶ' },
-			{ id: 'all', label: '全13種の論理骨格' },
-			{ id: 'principles', label: 'ストーリー＆絵コンテ6原則' },
+			{ id: 'usecase', label: 'By purpose' },
+			{ id: 'all', label: 'All templates' },
+			{ id: 'principles', label: 'Principles' },
 		];
 
 		for (const tab of tabs) {
@@ -302,10 +304,10 @@ export class TemplateNavigatorModal extends Modal {
 		const sidebarHeader = sidebar.createDiv({ cls: 'presenter-template-usecase-sidebar-header' });
 		const qTitle = sidebarHeader.createDiv({ cls: 'presenter-template-usecase-q-title' });
 		qTitle.createSpan({ cls: 'presenter-template-accent-q', text: 'Q.' });
-		qTitle.createSpan({ text: ' スライドで何を伝えたいですか？' });
+		qTitle.createSpan({ text: ' What do you want to communicate?' });
 		sidebarHeader.createEl('p', {
 			cls: 'presenter-template-usecase-q-desc',
-			text: '1スライド・1メッセージの原則に従い、目的を選択してください。',
+			text: 'Pick a communication goal to see the best structural layout.',
 		});
 
 		const listEl = sidebar.createDiv({ cls: 'presenter-template-usecase-list' });
@@ -329,11 +331,11 @@ export class TemplateNavigatorModal extends Modal {
 		const mainHeader = mainPane.createDiv({ cls: 'presenter-template-usecase-main-header' });
 		mainHeader.createEl('h3', {
 			cls: 'presenter-template-section-heading',
-			text: '最適解（レイアウトの型）',
+			text: 'Recommended layout',
 		});
 		mainHeader.createEl('p', {
 			cls: 'presenter-template-section-sub',
-			text: '選択した目的に対して、コンサルティングファームが採用する最適な構造です。カードを選択すると厳格なルールとMarkdownスニペットを確認・挿入できます。',
+			text: 'Select insert on a card for one-click insertion, or open the card to review rules and Markdown.',
 		});
 
 		const activeUsecase = TEMPLATE_USECASES[this.selectedUsecaseIndex] ?? TEMPLATE_USECASES[0]!;
@@ -353,7 +355,7 @@ export class TemplateNavigatorModal extends Modal {
 		if (!secondaryTemplate && primaryTemplate) {
 			const noteBox = mainPane.createDiv({ cls: 'presenter-template-single-note' });
 			noteBox.setText(
-				`このメッセージの性質においては、上記「${primaryTemplate.name}」の一択がプロの定石です。`
+				`For this message type, "${primaryTemplate.name}" is the clearest single choice.`
 			);
 		}
 	}
@@ -361,28 +363,68 @@ export class TemplateNavigatorModal extends Modal {
 	private renderAllTemplatesTab(container: HTMLElement): void {
 		const wrapper = container.createDiv({ cls: 'presenter-template-all-wrapper' });
 		const topBar = wrapper.createDiv({ cls: 'presenter-template-all-topbar' });
-		topBar.createEl('h3', {
+
+		const titleGroup = topBar.createDiv({ cls: 'presenter-template-all-title-group' });
+		titleGroup.createEl('h3', {
 			cls: 'presenter-template-all-title',
-			text: '全レイアウト・ライブラリ',
+			text: 'All slide templates',
 		});
-		topBar.createSpan({
+		const countEl = titleGroup.createSpan({
 			cls: 'presenter-template-all-count',
-			text: `全 ${SLIDE_TEMPLATES.length} 種類`,
+			text: `${SLIDE_TEMPLATES.length} templates`,
 		});
 
-		for (const category of TEMPLATE_CATEGORIES) {
-			const groupEl = wrapper.createDiv({ cls: 'presenter-template-category-group' });
-			groupEl.createDiv({
-				cls: 'presenter-template-category-badge',
-				text: category,
-			});
+		const searchWrap = topBar.createDiv({ cls: 'presenter-template-search-wrap' });
+		const searchIcon = searchWrap.createSpan({ cls: 'presenter-template-search-icon' });
+		setIcon(searchIcon, 'search');
+		const searchInput = searchWrap.createEl('input', {
+			cls: 'presenter-template-search-input',
+			attr: {
+				type: 'search',
+				placeholder: 'Filter templates...',
+				'aria-label': 'Filter templates',
+			},
+		});
+		searchInput.value = this.searchQuery;
 
-			const gridEl = groupEl.createDiv({ cls: 'presenter-template-all-grid' });
-			const templatesInCat = SLIDE_TEMPLATES.filter((t) => t.category === category);
-			for (const tpl of templatesInCat) {
-				this.renderTemplateCard(gridEl, tpl, 'catalog');
+		const catalogContainer = wrapper.createDiv({ cls: 'presenter-template-catalog-container' });
+
+		const renderCatalog = () => {
+			catalogContainer.empty();
+			const matched = searchSlideTemplates(this.searchQuery);
+			countEl.setText(`${matched.length} ${matched.length === 1 ? 'template' : 'templates'}`);
+
+			if (matched.length === 0) {
+				catalogContainer.createDiv({
+					cls: 'presenter-template-single-note',
+					text: `No templates matched "${this.searchQuery}".`,
+				});
+				return;
 			}
-		}
+
+			for (const category of TEMPLATE_CATEGORIES) {
+				const templatesInCat = matched.filter((t) => t.category === category);
+				if (templatesInCat.length === 0) continue;
+
+				const groupEl = catalogContainer.createDiv({ cls: 'presenter-template-category-group' });
+				groupEl.createDiv({
+					cls: 'presenter-template-category-badge',
+					text: category,
+				});
+
+				const gridEl = groupEl.createDiv({ cls: 'presenter-template-all-grid' });
+				for (const tpl of templatesInCat) {
+					this.renderTemplateCard(gridEl, tpl, 'catalog');
+				}
+			}
+		};
+
+		searchInput.addEventListener('input', () => {
+			this.searchQuery = searchInput.value;
+			renderCatalog();
+		});
+
+		renderCatalog();
 	}
 
 	private renderPrinciplesTab(container: HTMLElement): void {
@@ -390,11 +432,11 @@ export class TemplateNavigatorModal extends Modal {
 		const intro = wrapper.createDiv({ cls: 'presenter-template-principles-intro' });
 		intro.createEl('h3', {
 			cls: 'presenter-template-principles-heading',
-			text: '資料作成の基礎法則',
+			text: 'Six core slide design principles',
 		});
 		intro.createEl('p', {
 			cls: 'presenter-template-principles-lead',
-			text: 'トップファームの資料が美しく説得力を持つのは、以下の普遍的なルールが全スライドにわたって厳格に適用されているからです。',
+			text: 'Consistent application of these foundational rules keeps every slide clear, scannable, and persuasive.',
 		});
 
 		const grid = wrapper.createDiv({ cls: 'presenter-template-principles-grid' });
@@ -438,19 +480,31 @@ export class TemplateNavigatorModal extends Modal {
 		if (variant === 'primary') {
 			badgeRow.createSpan({
 				cls: 'presenter-template-badge-primary',
-				text: '推奨テンプレート',
+				text: 'Recommended',
 			});
 		} else if (variant === 'secondary') {
 			badgeRow.createSpan({
 				cls: 'presenter-template-badge-secondary',
-				text: '代替パターン',
+				text: 'Alternative',
 			});
 		} else {
 			badgeRow.createSpan({
 				cls: 'presenter-template-badge-secondary',
-				text: 'テンプレート詳細・挿入',
+				text: 'Template',
 			});
 		}
+
+		const quickInsertBtn = badgeRow.createEl('button', {
+			cls: 'presenter-template-quick-insert-btn',
+			attr: { type: 'button', 'aria-label': `Insert ${template.name}` },
+		});
+		const qiIcon = quickInsertBtn.createSpan({ cls: 'presenter-template-quick-insert-icon' });
+		setIcon(qiIcon, 'plus');
+		quickInsertBtn.createSpan({ text: 'Insert' });
+		quickInsertBtn.addEventListener('click', (e: MouseEvent) => {
+			e.stopPropagation();
+			this.handleInsert(template, 'auto');
+		});
 
 		const previewStage = card.createDiv({ cls: 'presenter-template-card-stage' });
 		const previewCanvas = previewStage.createDiv({ cls: 'presenter-template-card-canvas' });
@@ -503,9 +557,11 @@ export class TemplateNavigatorModal extends Modal {
 
 		const backBtn = topBar.createEl('button', {
 			cls: 'presenter-template-back-btn',
-			text: '← 一覧へ戻る',
 			attr: { type: 'button' },
 		});
+		const backIcon = backBtn.createSpan({ cls: 'presenter-template-btn-icon' });
+		setIcon(backIcon, 'arrow-left');
+		backBtn.createSpan({ text: 'Back' });
 		backBtn.onclick = () => {
 			this.selectedTemplate = null;
 			this.renderBody();
@@ -523,23 +579,29 @@ export class TemplateNavigatorModal extends Modal {
 		const actionBox = leftCol.createDiv({ cls: 'presenter-template-detail-actions' });
 		const insertFullBtn = actionBox.createEl('button', {
 			cls: 'presenter-template-btn-primary',
-			text: '＋ 新規スライドとして挿入（推奨）',
 			attr: { type: 'button' },
 		});
+		const fullIcon = insertFullBtn.createSpan({ cls: 'presenter-template-btn-icon' });
+		setIcon(fullIcon, 'plus');
+		insertFullBtn.createSpan({ text: 'Insert full slide' });
 		insertFullBtn.onclick = () => this.handleInsert(template, 'full-slide');
 
 		const insertBodyBtn = actionBox.createEl('button', {
 			cls: 'presenter-template-btn-secondary',
-			text: '＋ 現在のスライドにレイアウトのみ挿入',
 			attr: { type: 'button' },
 		});
+		const bodyIcon = insertBodyBtn.createSpan({ cls: 'presenter-template-btn-icon' });
+		setIcon(bodyIcon, 'layout-grid');
+		insertBodyBtn.createSpan({ text: 'Insert layout body only' });
 		insertBodyBtn.onclick = () => this.handleInsert(template, 'body-only');
 
 		const copyBtn = actionBox.createEl('button', {
 			cls: 'presenter-template-btn-ghost',
-			text: '📋 Markdownスニペットをコピー',
 			attr: { type: 'button' },
 		});
+		const copyIcon = copyBtn.createSpan({ cls: 'presenter-template-btn-icon' });
+		setIcon(copyIcon, 'copy');
+		copyBtn.createSpan({ text: 'Copy Markdown snippet' });
 		copyBtn.onclick = () => {
 			void this.handleCopy(template);
 		};
@@ -548,35 +610,35 @@ export class TemplateNavigatorModal extends Modal {
 		const rightCol = columns.createDiv({ cls: 'presenter-template-detail-right' });
 
 		const intentBox = rightCol.createDiv({ cls: 'presenter-template-info-card' });
-		intentBox.createEl('h4', {
-			cls: 'presenter-template-info-heading',
-			text: '💡 構造と意図',
-		});
+		const intentHeading = intentBox.createEl('h4', { cls: 'presenter-template-info-heading' });
+		const intentIcon = intentHeading.createSpan({ cls: 'presenter-template-info-icon' });
+		setIcon(intentIcon, 'lightbulb');
+		intentHeading.createSpan({ text: 'Structure & intent' });
 		intentBox.createEl('p', {
 			cls: 'presenter-template-info-text',
 			text: template.description,
 		});
 		const sceneBox = intentBox.createDiv({ cls: 'presenter-template-scene-box' });
-		sceneBox.createEl('strong', { text: '最適なシーン: ' });
+		sceneBox.createEl('strong', { text: 'Best for: ' });
 		sceneBox.createSpan({ text: template.scene });
 
 		const rulesBox = rightCol.createDiv({ cls: 'presenter-template-info-card' });
-		rulesBox.createEl('h4', {
-			cls: 'presenter-template-info-heading',
-			text: '⚖️ トップファームの厳格なルール',
-		});
+		const rulesHeading = rulesBox.createEl('h4', { cls: 'presenter-template-info-heading' });
+		const rulesIcon = rulesHeading.createSpan({ cls: 'presenter-template-info-icon' });
+		setIcon(rulesIcon, 'scale');
+		rulesHeading.createSpan({ text: 'Design guidelines' });
 		const ruleList = rulesBox.createEl('ul', { cls: 'presenter-template-rule-list' });
 		for (const rule of template.rules) {
 			const li = ruleList.createEl('li', { cls: 'presenter-template-rule-item' });
-			li.createSpan({ cls: 'presenter-template-rule-bullet', text: '■' });
+			li.createSpan({ cls: 'presenter-template-rule-bullet' });
 			li.createSpan({ text: rule });
 		}
 
 		const snippetBox = rightCol.createDiv({ cls: 'presenter-template-info-card' });
-		snippetBox.createEl('h4', {
-			cls: 'presenter-template-info-heading',
-			text: '📝 挿入されるMarkdownスニペット',
-		});
+		const snippetHeading = snippetBox.createEl('h4', { cls: 'presenter-template-info-heading' });
+		const snippetIcon = snippetHeading.createSpan({ cls: 'presenter-template-info-icon' });
+		setIcon(snippetIcon, 'code-2');
+		snippetHeading.createSpan({ text: 'Markdown snippet' });
 		const pre = snippetBox.createEl('pre', { cls: 'presenter-template-snippet-pre' });
 		pre.createEl('code', { text: buildTemplateMarkdown(template, 'full-slide') });
 	}

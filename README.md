@@ -13,8 +13,9 @@ Write naturally in Markdown (`# H1` as cover, `## H2` as slide action title, `> 
 ## Features
 
 - **Live Storyboard & Speaker Script Studio (Split-Pane Preview)**:
-  - View a 16:9 visual storyboard right beside your editor in real time as you write.
-  - Built-in **Speaker Script & Context Dock** beneath the slide card displays your `> [!note]` talking points alongside live **character count and speaking time estimates (`~X min`)**.
+  - Native Obsidian Light/Dark theme integration with a **3-zone toolbar** (navigation, tracking, filmstrip toggle, overflow badge, templates, script dock, share/export menu, and primary **Present** button).
+  - Toggleable **slide filmstrip** displaying slide numbers, type pills, speaker note indicators, and overflow dots.
+  - Resizable **Speaker Script Dock** that automatically collapses into a compact single-line bar on slides without notes, showing both per-slide and **total presentation speaking time (`Total ~Xm Ys`)**.
   - Automatically syncs and highlights the slide matching your editor cursor position (with a pin/unpin toggle and a 250ms debounced renderer).
 - **One-Click AI Slide Prompt & Storyboard Blueprint Copy**:
   - Run `Presenter: Copy AI slide prompt & storyboard blueprint` (or click the **✨ Sparkles** button on the preview toolbar) to copy a structured, slide-by-slide design prompt and storyboard specification for Gamma, Claude, Genspark, or ChatGPT.
@@ -31,6 +32,9 @@ Write naturally in Markdown (`# H1` as cover, `## H2` as slide action title, `> 
   - **Vertical-borderless comparison tables with column highlight**: Eliminates visual noise by removing vertical borders, right-aligning numbers (`tabular-nums`), and highlighting the recommended column via `<!-- table: highlight N -->` or `[Recommended]` / `[推奨]` / `★` headers.
   - **Q&A hanging indent alignment**: Consecutive `Q.` and `A.` lines are automatically formatted into aligned FAQ cards.
   - Full override support with explicit directives (`<!-- slide: section -->`, `<!-- slide: quote -->`, `<!-- slide: content -->`) and configurable toggle in Settings or frontmatter (`smartLayouts: false`).
+- **Curated Slide Theme Presets & Live Settings Preview**:
+  - Choose from 5 built-in themes (**Minimal light**, **Midnight slate**, **Editorial warm**, **Executive navy**, **Swiss mono**) or **Custom**—each tuning palette, heading decoration (`clean`, `accent-bar`, `underline`), card surface (`soft`, `bordered`), and automatic dark-slide contrast.
+  - Preview changes instantly via a live miniature 16:9 slide card right inside **Settings → Presenter**, or override per note with frontmatter `theme: midnight-slate`.
 - **70:25:5 Color System & Flexible Themes (Settings & Frontmatter)**:
   - Built on the golden **70:25:5 color hierarchy**: Base background (`baseColor`: `#ffffff`), Main structure (`accentColor`: `#2563eb`), and 5% Pop highlight (`popColor`: `#ea580c`) for hero KPIs, recommended table columns, and priority quadrants.
   - Zero-configuration required: notes convert to slides instantly, and any property can be overridden per note via frontmatter.
@@ -45,8 +49,11 @@ Write naturally in Markdown (`# H1` as cover, `## H2` as slide action title, `> 
 - **KPI Metrics & Styled Key Takeaway Callouts**:
   - Standalone bold metrics like `**+140%**` or `**3.5x**` are automatically displayed with prominent accent typography.
   - Callouts such as `> [!important]`, `> [!tip]`, and `> [!warning]` are styled as impactful conclusion summary cards.
-- **Slide Overview Grid (Slide Sorter)**:
-  - Press `G` or `O` (or click the grid icon on the toolbar) to view a bird's-eye thumbnail grid of all slides, enabling instant jump navigation during Q&A sessions.
+- **Visual Slide Overview Grid & Searchable Jump**:
+  - Press `G` or `O` (or click the grid icon on the toolbar) to open a **visual thumbnail grid** of rendered 16:9 slide previews for instant navigation during Q&A sessions.
+  - Click the slide counter (`N / M`) to open a searchable slide jumper filtering by slide number, title, or layout type.
+- **Immersive Presentation Mode**:
+  - Auto-hiding floating toolbar fades away cleanly after inactivity, with flicker-free crossfade transitions between slides, a built-in **speaker timer** (pause/reset) and next-slide preview inside the notes drawer, and a `?` keyboard shortcuts overlay.
 - **Clickable Image & Diagram Zoom (Lightbox)**:
   - Click any image or Mermaid diagram during a presentation or in exported HTML to zoom in full-screen (`Escape` to close).
 - **One-Click Executive Summary & AI Blueprint Copy**:

@@ -23,10 +23,23 @@ import { OverviewGridModal } from './overviewGridModal';
 import {
 	applyStageScale,
 	createToolbarNavControls,
+	formatElapsedTimer,
 	openSlideJumpModal,
 	openSlideOverflowModal,
 	updateOverflowButton,
 } from './stageHelpers';
+
+const SHORTCUTS_LIST: ReadonlyArray<{ keys: string; desc: string }> = [
+	{ keys: '→ / ↓ / Space / L', desc: 'Next slide' },
+	{ keys: '← / ↑ / H', desc: 'Previous slide' },
+	{ keys: 'Home / End', desc: 'First / last slide' },
+	{ keys: 'G / O', desc: 'Open visual overview grid' },
+	{ keys: 'N', desc: 'Toggle speaker notes & timer' },
+	{ keys: 'F', desc: 'Toggle fullscreen' },
+	{ keys: 'P', desc: 'Print / export PDF' },
+	{ keys: '?', desc: 'Toggle shortcuts overlay' },
+	{ keys: 'Esc', desc: 'Close overlay or exit' },
+];
 
 export class PresenterModal extends Modal {
 	presentation: PresentationData;
@@ -35,6 +48,7 @@ export class PresenterModal extends Modal {
 	currentIndex = 0;
 
 	private stageEl!: HTMLElement;
+	private toolbarEl!: HTMLElement;
 	private progressBarEl!: HTMLElement;
 	private counterButtonEl!: HTMLElement;
 	private overflowBtn!: HTMLElement;
@@ -42,13 +56,23 @@ export class PresenterModal extends Modal {
 	private notesBtn!: HTMLButtonElement;
 	private notesDrawerEl!: HTMLElement;
 	private notesContentEl!: HTMLElement;
+	private nextSlideHintEl!: HTMLElement;
+	private timerValueEl!: HTMLElement;
+	private timerToggleBtnEl!: HTMLButtonElement;
 	private printContainerEl!: HTMLElement;
+	private shortcutsOverlayEl: HTMLElement | null = null;
 	private isNotesOpen: boolean;
 	private keyHandler!: (e: KeyboardEvent) => void;
+	private mouseMoveHandler!: () => void;
+	private toolbarHideTimer: number | null = null;
+	private isToolbarHovered = false;
+	private elapsedSeconds = 0;
+	private isTimerRunning = false;
+	private timerIntervalId: number | null = null;
 	private resizeObserver!: ResizeObserver;
 	private component: Component;
 	private lightbox = new LightboxOverlay();
-	private isRenderingSlide = false;
+	private renderSequence = 0;
 
 	constructor(
 		app: App,
@@ -67,14 +91,13 @@ export class PresenterModal extends Modal {
 		this.component = new Component();
 	}
 
-	async onOpen() {
+	async onOpen(): Promise<void> {
 		this.component.load();
 
 		// Configure modal layout
 		this.containerEl.addClass('presenter-modal-container');
 		this.modalEl.addClass('presenter-modal-fullscreen');
 
-		// Clear default close button styling if needed
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass('presenter-main-content');
@@ -82,45 +105,76 @@ export class PresenterModal extends Modal {
 		// 1. Top Progress Bar
 		this.progressBarEl = contentEl.createDiv({ cls: 'presenter-progress-bar' });
 
-		// 2. Active Slide Stage
+		// 2. Active Slide Stage (double-buffered layers live inside)
 		this.stageEl = contentEl.createDiv({ cls: 'presenter-stage' });
 
-		// 3. Speaker Notes Drawer
+		// 3. Speaker Notes Drawer (with timer & next slide preview)
 		this.buildNotesDrawer(contentEl);
 
-		// 4. Floating Navigation Toolbar
+		// 4. Auto-hide Floating Navigation Toolbar
 		this.buildToolbar(contentEl);
 
-		// 5. Hidden Container for Multi-Page PDF Printing (populated on-demand when printing)
+		// 5. Hidden Container for Multi-Page PDF Printing
 		this.printContainerEl = contentEl.createDiv({ cls: 'presenter-print-container' });
 
-		// 6. Setup Keyboard Navigation
+		// 6. Setup Keyboard & Auto-hide Listeners
 		this.setupKeyEvents();
+		this.setupToolbarAutoHide();
 
 		// 7. Setup Responsive Scaling
 		this.setupResponsiveScaling();
 
+		// Start presenter timer quietly so speaker can monitor elapsed time
+		this.startTimer();
+
 		// Render Initial Slide
 		await this.showSlide(this.currentIndex);
 
-		// Run background overflow inspection across slides
+		// Briefly reveal toolbar on open, then auto-hide
+		this.revealToolbar();
+
+		// Run background overflow inspection (used in jump modal, hidden on fullscreen toolbar)
 		void this.runOverflowCheck();
 	}
 
-	private buildNotesDrawer(parentEl: HTMLElement) {
+	private buildNotesDrawer(parentEl: HTMLElement): void {
 		this.notesDrawerEl = parentEl.createDiv({ cls: 'presenter-notes-drawer' });
 		if (!this.isNotesOpen) {
 			this.notesDrawerEl.addClass('is-hidden');
 		}
 
 		const headerEl = this.notesDrawerEl.createDiv({ cls: 'presenter-notes-drawer-header' });
-		const titleEl = headerEl.createDiv({ cls: 'presenter-notes-drawer-title' });
+		const leftGroup = headerEl.createDiv({ cls: 'presenter-notes-drawer-left' });
+		const titleEl = leftGroup.createDiv({ cls: 'presenter-notes-drawer-title' });
 		setIcon(titleEl, 'file-text');
-		titleEl.createSpan({ text: 'Speaker notes & details' });
+		titleEl.createSpan({ text: 'Speaker notes' });
 
-		const closeBtn = headerEl.createEl('button', {
+		// Elapsed Timer controls
+		const timerGroup = leftGroup.createDiv({ cls: 'presenter-notes-timer' });
+		this.timerValueEl = timerGroup.createSpan({
+			cls: 'presenter-notes-timer-value',
+			text: '00:00',
+		});
+		this.timerToggleBtnEl = timerGroup.createEl('button', {
+			cls: 'presenter-notes-timer-btn',
+			attr: { 'aria-label': 'Pause timer', type: 'button' },
+		});
+		setIcon(this.timerToggleBtnEl, 'pause');
+		this.timerToggleBtnEl.onclick = () => this.toggleTimer();
+
+		const resetBtn = timerGroup.createEl('button', {
+			cls: 'presenter-notes-timer-btn',
+			attr: { 'aria-label': 'Reset timer', type: 'button' },
+		});
+		setIcon(resetBtn, 'rotate-ccw');
+		resetBtn.onclick = () => this.resetTimer();
+
+		const rightGroup = headerEl.createDiv({ cls: 'presenter-notes-drawer-right' });
+		this.nextSlideHintEl = rightGroup.createSpan({ cls: 'presenter-notes-next-hint' });
+
+		const closeBtn = rightGroup.createEl('button', {
 			cls: 'presenter-notes-drawer-close',
-			attr: { 'aria-label': 'Hide notes (n)' },
+			attr: { 'aria-label': 'Hide notes (n)', type: 'button' },
 		});
 		setIcon(closeBtn, 'chevron-down');
 		closeBtn.onclick = () => this.toggleNotes();
@@ -128,14 +182,43 @@ export class PresenterModal extends Modal {
 		this.notesContentEl = this.notesDrawerEl.createDiv({ cls: 'presenter-notes-drawer-body' });
 	}
 
-	private buildToolbar(parentEl: HTMLElement) {
+	private startTimer(): void {
+		if (this.timerIntervalId !== null) return;
+		this.isTimerRunning = true;
+		this.timerIntervalId = window.setInterval(() => {
+			if (!this.isTimerRunning) return;
+			this.elapsedSeconds += 1;
+			if (this.timerValueEl) {
+				this.timerValueEl.setText(formatElapsedTimer(this.elapsedSeconds));
+			}
+		}, 1000);
+	}
+
+	private toggleTimer(): void {
+		this.isTimerRunning = !this.isTimerRunning;
+		this.timerToggleBtnEl.empty();
+		setIcon(this.timerToggleBtnEl, this.isTimerRunning ? 'pause' : 'play');
+		this.timerToggleBtnEl.setAttribute(
+			'aria-label',
+			this.isTimerRunning ? 'Pause timer' : 'Resume timer'
+		);
+	}
+
+	private resetTimer(): void {
+		this.elapsedSeconds = 0;
+		this.timerValueEl.setText('00:00');
+	}
+
+	private buildToolbar(parentEl: HTMLElement): void {
 		const toolbarEl = parentEl.createDiv({ cls: 'presenter-toolbar' });
+		this.toolbarEl = toolbarEl;
 
 		const { counterButtonEl, overflowBtn } = createToolbarNavControls(toolbarEl, {
 			initialCounterText: `1 / ${this.presentation.slides.length}`,
 			prevLabel: 'Previous slide (left arrow)',
 			nextLabel: 'Next slide (right arrow / space)',
-			counterLabel: 'Slide index',
+			counterLabel: 'Jump to slide',
+			showOverflowButton: false,
 			onPrev: () => {
 				void this.prevSlide();
 			},
@@ -156,7 +239,7 @@ export class PresenterModal extends Modal {
 		setIcon(this.notesBtn, 'file-text');
 		this.notesBtn.onclick = () => this.toggleNotes();
 
-		// Slide Overview Grid (Slide Sorter)
+		// Slide Overview Grid (Visual Thumbnail Sorter)
 		const overviewBtn = toolbarEl.createEl('button', {
 			cls: 'presenter-toolbar-btn',
 			attr: { 'aria-label': 'Slide overview grid (g)' },
@@ -172,10 +255,10 @@ export class PresenterModal extends Modal {
 		setIcon(fsBtn, 'expand');
 		fsBtn.onclick = () => this.toggleFullscreen();
 
-		// Print / Export PDF Button (with Handout option)
+		// Print / Export PDF Button (with Handout & PPTX options)
 		const printBtn = toolbarEl.createEl('button', {
 			cls: 'presenter-toolbar-btn',
-			attr: { 'aria-label': 'Print or export PDF (p)' },
+			attr: { 'aria-label': 'Print or export (p)' },
 		});
 		setIcon(printBtn, 'printer');
 		printBtn.onclick = (e: MouseEvent) => {
@@ -208,6 +291,14 @@ export class PresenterModal extends Modal {
 			menu.showAtMouseEvent(e);
 		};
 
+		// Keyboard Shortcuts Help Button
+		const helpBtn = toolbarEl.createEl('button', {
+			cls: 'presenter-toolbar-btn',
+			attr: { 'aria-label': 'Keyboard shortcuts (?)' },
+		});
+		setIcon(helpBtn, 'help-circle');
+		helpBtn.onclick = () => this.toggleShortcutsOverlay();
+
 		// Close Button
 		const closeBtn = toolbarEl.createEl('button', {
 			cls: 'presenter-toolbar-btn presenter-btn-close',
@@ -217,11 +308,84 @@ export class PresenterModal extends Modal {
 		closeBtn.onclick = () => this.close();
 	}
 
-	private async showSlide(index: number) {
+	private setupToolbarAutoHide(): void {
+		this.mouseMoveHandler = () => {
+			this.revealToolbar();
+		};
+		this.contentEl.addEventListener('mousemove', this.mouseMoveHandler);
+		this.toolbarEl.addEventListener('mouseenter', () => {
+			this.isToolbarHovered = true;
+			this.revealToolbar();
+		});
+		this.toolbarEl.addEventListener('mouseleave', () => {
+			this.isToolbarHovered = false;
+			this.scheduleToolbarHide();
+		});
+	}
+
+	private revealToolbar(): void {
+		if (!this.toolbarEl) return;
+		this.toolbarEl.addClass('is-visible');
+		this.scheduleToolbarHide();
+	}
+
+	private scheduleToolbarHide(): void {
+		if (this.toolbarHideTimer !== null) {
+			window.clearTimeout(this.toolbarHideTimer);
+		}
+		this.toolbarHideTimer = window.setTimeout(() => {
+			this.toolbarHideTimer = null;
+			if (!this.isToolbarHovered && this.toolbarEl) {
+				this.toolbarEl.removeClass('is-visible');
+			}
+		}, 2200);
+	}
+
+	private toggleShortcutsOverlay(): void {
+		if (this.shortcutsOverlayEl) {
+			this.closeShortcutsOverlay();
+			return;
+		}
+		const overlay = this.contentEl.createDiv({ cls: 'presenter-shortcuts-overlay' });
+		this.shortcutsOverlayEl = overlay;
+
+		const card = overlay.createDiv({ cls: 'presenter-shortcuts-card' });
+		const header = card.createDiv({ cls: 'presenter-shortcuts-header' });
+		header.createEl('h3', { text: 'Keyboard shortcuts' });
+		const closeBtn = header.createEl('button', {
+			cls: 'presenter-shortcuts-close',
+			attr: { 'aria-label': 'Close shortcuts', type: 'button' },
+		});
+		setIcon(closeBtn, 'x');
+		closeBtn.onclick = () => this.closeShortcutsOverlay();
+
+		const list = card.createDiv({ cls: 'presenter-shortcuts-list' });
+		for (const item of SHORTCUTS_LIST) {
+			const row = list.createDiv({ cls: 'presenter-shortcuts-row' });
+			row.createEl('kbd', { cls: 'presenter-shortcuts-key', text: item.keys });
+			row.createSpan({ cls: 'presenter-shortcuts-desc', text: item.desc });
+		}
+
+		overlay.addEventListener('click', (e) => {
+			if (e.target === overlay) {
+				this.closeShortcutsOverlay();
+			}
+		});
+	}
+
+	private closeShortcutsOverlay(): void {
+		if (this.shortcutsOverlayEl) {
+			this.shortcutsOverlayEl.remove();
+			this.shortcutsOverlayEl = null;
+		}
+	}
+
+	private async showSlide(index: number): Promise<void> {
 		const total = this.presentation.slides.length;
 		if (index < 0 || index >= total) return;
 
 		this.currentIndex = index;
+		const seq = ++this.renderSequence;
 
 		// Update Progress Bar
 		const progressPercent = total > 1 ? ((index + 1) / total) * 100 : 100;
@@ -230,35 +394,58 @@ export class PresenterModal extends Modal {
 		// Update Counter
 		this.counterButtonEl.setText(`${index + 1} / ${total}`);
 
-		// Clear and render active slide
-		this.stageEl.empty();
 		const slide = this.presentation.slides[index];
 		if (!slide) return;
 
-		this.isRenderingSlide = true;
-		try {
-			await renderSlide(this.stageEl, {
-				app: this.app,
-				slide,
-				totalSlides: total,
-				config: this.presentation.frontmatter,
-				settings: this.settings,
-				sourcePath: this.sourcePath,
-				component: this.component,
-			});
-		} finally {
-			this.isRenderingSlide = false;
+		// Double-buffered layer for flicker-free crossfade transition
+		const incomingLayer = this.stageEl.createDiv({
+			cls: 'presenter-slide-layer is-entering',
+		});
+
+		await renderSlide(incomingLayer, {
+			app: this.app,
+			slide,
+			totalSlides: total,
+			config: this.presentation.frontmatter,
+			settings: this.settings,
+			sourcePath: this.sourcePath,
+			component: this.component,
+		});
+
+		// Abort if a newer navigation started while rendering
+		if (seq !== this.renderSequence) {
+			incomingLayer.remove();
+			return;
 		}
 
-		attachLightboxListeners(this.stageEl, this.lightbox);
-
-		// Update Speaker Notes
-		await this.updateNotesContent(slide);
-
+		attachLightboxListeners(incomingLayer, this.lightbox);
 		this.applySlideScale();
+
+		// Trigger crossfade on next frame
+		const existingLayers = Array.from(
+			this.stageEl.querySelectorAll<HTMLElement>('.presenter-slide-layer')
+		).filter((el) => el !== incomingLayer);
+
+		window.requestAnimationFrame(() => {
+			incomingLayer.addClass('is-active');
+			incomingLayer.removeClass('is-entering');
+			for (const oldLayer of existingLayers) {
+				oldLayer.removeClass('is-active');
+				oldLayer.addClass('is-leaving');
+			}
+		});
+
+		window.setTimeout(() => {
+			for (const oldLayer of existingLayers) {
+				oldLayer.remove();
+			}
+		}, 180);
+
+		// Update Speaker Notes & Next Slide preview
+		await this.updateNotesContent(slide, index);
 	}
 
-	private async updateNotesContent(slide: { notes?: string }) {
+	private async updateNotesContent(slide: { notes?: string }, index: number): Promise<void> {
 		this.notesContentEl.empty();
 		if (slide.notes && slide.notes.trim()) {
 			this.notesBtn.addClass('has-notes');
@@ -275,9 +462,18 @@ export class PresenterModal extends Modal {
 				text: 'No speaker notes for this slide.',
 			});
 		}
+
+		const nextSlide = this.presentation.slides[index + 1];
+		if (nextSlide) {
+			this.nextSlideHintEl.setText(
+				`Next: ${nextSlide.title || `Slide ${index + 2}`}`
+			);
+		} else {
+			this.nextSlideHintEl.setText('End of presentation');
+		}
 	}
 
-	private toggleNotes() {
+	private toggleNotes(): void {
 		this.isNotesOpen = !this.isNotesOpen;
 		if (this.isNotesOpen) {
 			this.notesDrawerEl.removeClass('is-hidden');
@@ -286,13 +482,12 @@ export class PresenterModal extends Modal {
 			this.notesDrawerEl.addClass('is-hidden');
 			this.notesBtn.removeClass('is-active');
 		}
-		// Recalculate scaling since available stage height changed
 		window.setTimeout(() => {
 			this.applySlideScale();
 		}, 50);
 	}
 
-	private async printPresentation(mode: 'slides' | 'handout') {
+	private async printPresentation(mode: 'slides' | 'handout'): Promise<void> {
 		const notice = new Notice(
 			`Preparing ${mode === 'handout' ? 'handouts with notes' : 'slides'} for printing...`,
 			0
@@ -308,7 +503,7 @@ export class PresenterModal extends Modal {
 		}
 	}
 
-	private async exportPptx() {
+	private async exportPptx(): Promise<void> {
 		const file = this.app.vault.getAbstractFileByPath(this.sourcePath);
 		if (!(file instanceof TFile)) {
 			new Notice('Source note file not found.');
@@ -325,7 +520,7 @@ export class PresenterModal extends Modal {
 			);
 			const exportPath = await saveAndDownloadPptx(this.app, file, pptxBuffer);
 			notice.hide();
-			new Notice(`Presentation exported successfully!\nSaved to: ${exportPath}`, 5000);
+			new Notice(`Presentation exported successfully.\nSaved to: ${exportPath}`, 5000);
 		} catch (err) {
 			notice.hide();
 			console.error('Failed to export PowerPoint (.pptx):', err);
@@ -333,7 +528,7 @@ export class PresenterModal extends Modal {
 		}
 	}
 
-	private async preparePrintSlides(mode: 'slides' | 'handout' = 'slides') {
+	private async preparePrintSlides(mode: 'slides' | 'handout' = 'slides'): Promise<void> {
 		this.printContainerEl.empty();
 		if (mode === 'handout') {
 			this.printContainerEl.addClass('presenter-print-handout');
@@ -379,9 +574,18 @@ export class PresenterModal extends Modal {
 		}
 	}
 
-	private setupKeyEvents() {
+	private setupKeyEvents(): void {
 		this.keyHandler = (e: KeyboardEvent) => {
 			if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+				return;
+			}
+
+			if (this.shortcutsOverlayEl) {
+				if (e.key === 'Escape' || e.key === '?') {
+					e.preventDefault();
+					e.stopPropagation();
+					this.closeShortcutsOverlay();
+				}
 				return;
 			}
 
@@ -428,6 +632,10 @@ export class PresenterModal extends Modal {
 					e.preventDefault();
 					this.toggleNotes();
 					break;
+				case '?':
+					e.preventDefault();
+					this.toggleShortcutsOverlay();
+					break;
 				case 'p':
 				case 'P':
 					if (!e.metaKey && !e.ctrlKey) {
@@ -441,15 +649,14 @@ export class PresenterModal extends Modal {
 		window.addEventListener('keydown', this.keyHandler);
 	}
 
-	private setupResponsiveScaling() {
+	private setupResponsiveScaling(): void {
 		this.resizeObserver = new ResizeObserver(() => {
 			this.applySlideScale();
 		});
 		this.resizeObserver.observe(this.stageEl);
 	}
 
-	private applySlideScale() {
-		if (this.isRenderingSlide) return;
+	private applySlideScale(): void {
 		applyStageScale(this.stageEl, this.stageEl, {
 			aspectRatio: this.presentation.frontmatter.aspectRatio || this.settings.aspectRatio,
 			padding: 40,
@@ -457,22 +664,22 @@ export class PresenterModal extends Modal {
 		});
 	}
 
-	private async nextSlide() {
+	private async nextSlide(): Promise<void> {
 		if (this.currentIndex < this.presentation.slides.length - 1) {
 			await this.showSlide(this.currentIndex + 1);
 		}
 	}
 
-	private async prevSlide() {
+	private async prevSlide(): Promise<void> {
 		if (this.currentIndex > 0) {
 			await this.showSlide(this.currentIndex - 1);
 		}
 	}
 
-	private promptJump() {
+	private promptJump(): void {
 		openSlideJumpModal(
 			this.app,
-			this.presentation.slides.length,
+			this.presentation.slides,
 			this.overflowReports,
 			(index) => {
 				void this.showSlide(index);
@@ -480,7 +687,7 @@ export class PresenterModal extends Modal {
 		);
 	}
 
-	private async runOverflowCheck() {
+	private async runOverflowCheck(): Promise<void> {
 		try {
 			const reports = await checkPresentationOverflow(
 				this.app,
@@ -496,7 +703,7 @@ export class PresenterModal extends Modal {
 		}
 	}
 
-	private openOverflowReport() {
+	private openOverflowReport(): void {
 		const file = this.app.vault.getAbstractFileByPath(this.sourcePath);
 		openSlideOverflowModal(
 			this.app,
@@ -508,7 +715,7 @@ export class PresenterModal extends Modal {
 		);
 	}
 
-	private toggleFullscreen() {
+	private toggleFullscreen(): void {
 		if (!document.fullscreenElement) {
 			this.modalEl.requestFullscreen().catch((err) => {
 				console.error('Failed to enter fullscreen:', err);
@@ -520,18 +727,36 @@ export class PresenterModal extends Modal {
 		}
 	}
 
-	private openOverviewGrid() {
+	private openOverviewGrid(): void {
 		new OverviewGridModal(
 			this.presentation.slides,
 			this.currentIndex,
 			(index) => {
 				void this.showSlide(index);
+			},
+			{
+				app: this.app,
+				config: this.presentation.frontmatter,
+				settings: this.settings,
+				sourcePath: this.sourcePath,
 			}
 		).open();
 	}
 
-	onClose() {
+	onClose(): void {
 		this.lightbox.close();
+		this.closeShortcutsOverlay();
+		if (this.toolbarHideTimer !== null) {
+			window.clearTimeout(this.toolbarHideTimer);
+			this.toolbarHideTimer = null;
+		}
+		if (this.timerIntervalId !== null) {
+			window.clearInterval(this.timerIntervalId);
+			this.timerIntervalId = null;
+		}
+		if (this.mouseMoveHandler) {
+			this.contentEl.removeEventListener('mousemove', this.mouseMoveHandler);
+		}
 		window.removeEventListener('keydown', this.keyHandler);
 		if (this.resizeObserver) {
 			this.resizeObserver.disconnect();

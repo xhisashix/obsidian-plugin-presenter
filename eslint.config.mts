@@ -11,6 +11,7 @@ export default defineConfig(
 		'scripts/**',
 		'versions.json',
 		'main.js',
+		'test-vault',
 		'package.json',
 		'package-lock.json',
 		'tsconfig.json',
